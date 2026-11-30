@@ -10,7 +10,7 @@ import { supabaseAuth } from "@/lib/supabase-server";
 export const SHOP_COOKIE = "pos_shop";
 
 const COLUMNS =
-    "id, name, slug, tagline, sst_registered, sst_rate, address, phone, sst_reg_no, receipt_footer, service_mode, auto_print, pin_for, theme, logo_url, login_domain, is_active, company_id, outlet_label";
+    "id, name, slug, tagline, sst_registered, sst_rate, address, phone, sst_reg_no, receipt_footer, receipt_paper_mm, service_mode, auto_print, pin_for, theme, logo_url, login_domain, is_active, company_id, outlet_label";
 
 // THE SHOP of whoever is signed in (from business_members), not a fixed shop any more.
 // cache(): if the layout AND the page both ask in one page load, it's only worked out once.

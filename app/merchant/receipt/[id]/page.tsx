@@ -14,6 +14,8 @@ import { NextKey } from "./next-key";
 import { collectQr } from "../../qr/actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Loading } from "@/components/loading";
+import { takeawayCode } from "@/lib/takeaway";
+import { paperVars } from "@/lib/paper";
 
 // "/merchant/receipt/12" → [id] folder = a changing part of the address; here id = "12"
 // NEW: "?show=bar" / "?show=kitchen" = show that ticket instead of the customer receipt
@@ -78,11 +80,14 @@ async function Receipt({
     const cash = order.payment_method === "cash";
     const needPin = pinNeeded(business.pin_for, "refund"); // Settings → Manager PIN
 
-    // "Dine-in · Table 5" or "Takeaway" — used by the receipt and both tickets
+    // takeaway calling number "T05" (migration 030) — big on the receipt and both tickets
+    const tNo = order.order_type === "takeaway" ? takeawayCode(order.takeaway_no) : null;
+
+    // "Dine-in · Table 5" or "Takeaway · T05" — used by the receipt and both tickets
     const place =
         order.order_type === "dine_in"
             ? `Dine-in${order.table_label ? ` · Table ${order.table_label}` : ""}`
-            : `Takeaway${order.customer_name ? ` · ${order.customer_name}` : ""}`; // QR takeaway: who to call
+            : `Takeaway${tNo ? ` · ${tNo}` : ""}${order.customer_name ? ` · ${order.customer_name}` : ""}`; // QR takeaway: who to call
 
     // split the lines by station (old orders without a station count as kitchen)
     const lines = (order.order_items as Line[]).filter((l) => !l.voided);
@@ -257,7 +262,7 @@ async function Receipt({
                     )}
                 </section>
 
-                {/* RIGHT: tabs + the paper + "Print this" */}
+                {/* RIGHT: tabs + "Print this" + the paper */}
                 <section className="flex flex-col gap-3 self-start print:block">
                     <div
                         role="tablist"
@@ -281,9 +286,16 @@ async function Receipt({
                         ))}
                     </div>
 
-                    {/* every printout is on the page; .doc-hidden hides the ones not picked (Print all shows them) */}
-                    <div className="card flex justify-center bg-white p-6 print:border-0 print:p-0 print:shadow-none">
-                        <div className="flex flex-col">
+                    <PrintButton
+                        label={show === "receipt" ? "Print receipt" : "Print ticket"}
+                        className="btn-soft flex h-12 w-full items-center justify-center gap-2 print:hidden"
+                    />
+
+                    {/* every printout is on the page; .doc-hidden hides the ones not picked (Print all shows them)
+                        on screen the paper fills the white box; the PRINTED width follows Settings → paper width */}
+                    <div className="card bg-white p-4 print:border-0 print:p-0 print:shadow-none">
+                        {/* paper size from Settings → Receipt & printing: sets the width + text size of every printout */}
+                        <div className="flex w-full flex-col" style={paperVars(business.receipt_paper_mm)}>
                             {!open && (
                                 <div data-doc="receipt" className={`doc ${show === "receipt" ? "" : "doc-hidden"}`}>
                                     <ReceiptPaper
@@ -300,20 +312,16 @@ async function Receipt({
                             )}
                             {bar.length > 0 && (
                                 <div data-doc="bar" className={`doc ${show === "bar" ? "" : "doc-hidden"}`}>
-                                    <Ticket title={"DRINKS" + addOn} orderNo={order.order_no} place={place} when={ticketWhen} lines={bar} refunded={refunded} note={order.note} />
+                                    <Ticket title={"DRINKS" + addOn} orderNo={order.order_no} tNo={tNo} place={place} when={ticketWhen} lines={bar} refunded={refunded} note={order.note} />
                                 </div>
                             )}
                             {kitchen.length > 0 && (
                                 <div data-doc="kitchen" className={`doc ${show === "kitchen" ? "" : "doc-hidden"}`}>
-                                    <Ticket title={"KITCHEN" + addOn} orderNo={order.order_no} place={place} when={ticketWhen} lines={kitchen} refunded={refunded} note={order.note} />
+                                    <Ticket title={"KITCHEN" + addOn} orderNo={order.order_no} tNo={tNo} place={place} when={ticketWhen} lines={kitchen} refunded={refunded} note={order.note} />
                                 </div>
                             )}
                         </div>
                     </div>
-                    <PrintButton
-                        label={show === "receipt" ? "Print receipt" : "Print ticket"}
-                        className="btn-soft flex h-12 items-center justify-center gap-2 print:hidden"
-                    />
                 </section>
             </div>
         </>
@@ -333,7 +341,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 type Business = NonNullable<Awaited<ReturnType<typeof getBusiness>>>;
 type Order = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-// THE CUSTOMER RECEIPT — 80mm thermal printers print about 72mm wide
+// THE CUSTOMER RECEIPT — width + text size follow the paper (80mm prints ~72mm wide, 58mm ~48mm)
 function ReceiptPaper({
     business,
     order,
@@ -354,17 +362,25 @@ function ReceiptPaper({
     refunded: boolean;
 }) {
     return (
-        <div className="w-[72mm] bg-white p-1 font-mono text-[12px] leading-snug text-black">
+        <div className="w-full print:w-[var(--paper-w,72mm)] bg-white p-1 font-mono text-[length:calc(12px*var(--rs,1))] leading-snug text-black">
             {/* SHOP */}
             <div className="text-center">
-                <p className="font-sans text-base font-bold">{business.name}</p>
+                <p className="font-sans text-[length:calc(16px*var(--rs,1))] font-bold">{business.name}</p>
                 {business.address && <p>{business.address}</p>}
                 {business.phone && <p>Tel: {business.phone}</p>}
                 {business.sst_registered && business.sst_reg_no && <p>SST No: {business.sst_reg_no}</p>}
             </div>
 
             {/* big REFUNDED stamp (also prints, so a reprint can't be used as a valid receipt) */}
-            {refunded && <p className="mt-2 border-2 border-black py-1 text-center text-base font-bold">*** REFUNDED ***</p>}
+            {refunded && <p className="mt-2 border-2 border-black py-1 text-center text-[length:calc(16px*var(--rs,1))] font-bold">*** REFUNDED ***</p>}
+
+            {/* TAKEAWAY: the number the counter calls out when it's ready */}
+            {order.order_type === "takeaway" && order.takeaway_no != null && (
+                <div className="mt-2 border-2 border-black py-1 text-center">
+                    <p className="text-[length:calc(11px*var(--rs,1))]">YOUR NUMBER</p>
+                    <p className="font-sans text-[length:calc(36px*var(--rs,1))] font-bold">{takeawayCode(order.takeaway_no)}</p>
+                </div>
+            )}
 
             <Divider />
             <Row left={`Order #${order.order_no}`} right={METHOD_NAMES[order.payment_method] ?? order.payment_method} bold />
@@ -416,6 +432,7 @@ function ReceiptPaper({
 function Ticket({
     title,
     orderNo,
+    tNo,
     place,
     when,
     lines,
@@ -424,6 +441,7 @@ function Ticket({
 }: {
     title: string;
     orderNo: number;
+    tNo: string | null; // takeaway "T05" → the big number; the order number goes small
     place: string;
     when: string;
     lines: Line[];
@@ -431,30 +449,31 @@ function Ticket({
     note: string | null; // kitchen note for the whole order
 }) {
     return (
-        <div className="w-[72mm] bg-white p-1 font-mono leading-snug text-black">
-            <p className="text-center font-sans text-xl font-bold tracking-widest">{title}</p>
+        <div className="w-full print:w-[var(--paper-w,72mm)] bg-white p-1 font-mono leading-snug text-black">
+            <p className="text-center font-sans text-[length:calc(20px*var(--rs,1))] font-bold tracking-widest">{title}</p>
             {refunded && <p className="mt-1 text-center font-bold">*** CANCELLED ***</p>}
             <Divider />
-            <p className="text-3xl font-bold">#{orderNo}</p>
-            <p className="text-lg font-bold">{place}</p>
-            <p className="text-[12px]">{when}</p>
+            <p className="text-[length:calc(30px*var(--rs,1))] font-bold">{tNo ?? `#${orderNo}`}</p>
+            {tNo && <p className="text-[length:calc(12px*var(--rs,1))]">Order #{orderNo}</p>}
+            <p className="text-[length:calc(18px*var(--rs,1))] font-bold">{place}</p>
+            <p className="text-[length:calc(12px*var(--rs,1))]">{when}</p>
             {/* the note for the WHOLE order: boxed, so the kitchen can't miss it */}
-            {note && <p className="mt-2 border-2 border-black p-1 text-base font-bold">NOTE: {note}</p>}
+            {note && <p className="mt-2 border-2 border-black p-1 text-[length:calc(16px*var(--rs,1))] font-bold">NOTE: {note}</p>}
             <Divider />
             {lines.map((l) => {
                 const { temp, addOns } = splitOptions(l.options);
                 return (
                     <div key={l.id} className="mb-3">
-                        <p className="text-xl font-bold">
+                        <p className="text-[length:calc(20px*var(--rs,1))] font-bold">
                             {l.quantity} x {temp ? temp.name + " " : ""}
                             {l.item_name}
                         </p>
                         {addOns.map((o) => (
-                            <p key={o.name} className="pl-4 text-base">
+                            <p key={o.name} className="pl-4 text-[length:calc(16px*var(--rs,1))]">
                                 + {o.name}
                             </p>
                         ))}
-                        {l.notes && <p className="pl-4 text-base font-bold">** {l.notes}</p>}
+                        {l.notes && <p className="pl-4 text-[length:calc(16px*var(--rs,1))] font-bold">** {l.notes}</p>}
                     </div>
                 );
             })}

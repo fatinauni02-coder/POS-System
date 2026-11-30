@@ -1,4 +1,6 @@
 import { Armchair, Palette, ChevronRight, Users, Check, CircleCheck, Coffee, LayoutGrid, Lock, LockKeyhole, Percent, QrCode, Receipt, Save, Settings, Store } from "lucide-react";
+import { ReceiptPreviewTab } from "./receipt-preview";
+import { DEFAULT_PAPER_MM, MAX_PAPER_MM, MIN_PAPER_MM } from "@/lib/paper";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -193,7 +195,30 @@ async function SettingsForm({ searchParams }: { searchParams: PageProps<"/mercha
             </div>
 
             <div className={show("receipt")}>
-              <Section title="Receipt & printing" desc="What prints on the 80mm receipt, and what prints by itself.">
+              {/* settings card in the middle, live receipt preview card on the right */}
+              <ReceiptPreviewTab
+                paper={business.receipt_paper_mm ?? null}
+                footer={business.receipt_footer}
+                shopName={business.name}
+                address={business.address}
+              >
+              <Section title="Receipt & printing" desc="Paper width, what prints on the receipt, and what prints by itself.">
+                <Field label="Receipt paper width" hint="The width of the roll in your printer, e.g. 58 or 80. Empty = 80mm. Receipts and tickets fit this width.">
+                  <div className="relative">
+                    <input
+                      name="receipt_paper_mm"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_PAPER_MM}
+                      max={MAX_PAPER_MM}
+                      defaultValue={business.receipt_paper_mm ?? ""}
+                      placeholder={String(DEFAULT_PAPER_MM)}
+                      className={`${INPUT} pr-14`}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-4 mt-0.5 -translate-y-1/2 font-semibold text-ink-3">mm</span>
+                  </div>
+                </Field>
+                <div className="mt-4" />
                 <Field label="Footer message" hint="Printed above “Thank you!”">
                   <input
                     name="receipt_footer"
@@ -213,6 +238,7 @@ async function SettingsForm({ searchParams }: { searchParams: PageProps<"/mercha
                   The browser still shows its print box. To print with no box, start Chrome on the till with <code>--kiosk-printing</code>.
                 </p>
               </Section>
+              </ReceiptPreviewTab>
             </div>
 
             <div className={show("service")}>

@@ -9,6 +9,7 @@ import { formatRM, toSen } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { billPayment } from "@/lib/duitnow";
 import { PayCard } from "./pay-card";
+import { qrCode } from "@/lib/takeaway";
 
 // "/order/track/<id>" = the customer's own order status (the id is a long random code only they have).
 // Look copied from the approved prototype: the status tracker in pos_html/assets/pages/order-qr.js
@@ -27,6 +28,7 @@ type Row = {
     business_id: string;
     order_id: number | null;
     ticket_no: number;
+    takeaway_no: number | null;
     order_type: "dine_in" | "takeaway";
     table_label: string | null;
     customer_name: string | null;
@@ -48,7 +50,7 @@ async function Track({ params }: { params: PageProps<"/order/track/[id]">["param
     const { data } = await supabaseAdmin
         .from("qr_orders")
         .select(
-            "business_id, order_id, ticket_no, order_type, table_label, customer_name, status, reject_reason, lines, subtotal, created_at, businesses(name, takeaway_qr_code), dining_tables(qr_code), orders(status)",
+            "business_id, order_id, ticket_no, takeaway_no, order_type, table_label, customer_name, status, reject_reason, lines, subtotal, created_at, businesses(name, takeaway_qr_code), dining_tables(qr_code), orders(status)",
         )
         .eq("id", id)
         .maybeSingle();
@@ -80,7 +82,7 @@ async function Track({ params }: { params: PageProps<"/order/track/[id]">["param
             {/* ORDER NUMBER CARD */}
             <div className="card mt-2 p-5 text-center">
                 <p className="label-caps text-ink-2">Your order number</p>
-                <p className="money mt-1 text-5xl font-extrabold tracking-tight text-primary">Q{q.ticket_no}</p>
+                <p className="money mt-1 text-5xl font-extrabold tracking-tight text-primary">{qrCode(q)}</p>
                 <p className="money mt-1 text-sm text-ink-2">
                     {takeaway ? `Takeaway · ${q.customer_name}` : `Table ${q.table_label}`} · {timeHM(q.created_at)} · {formatRM(toSen(q.subtotal))}
                 </p>

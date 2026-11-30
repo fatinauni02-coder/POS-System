@@ -1,4 +1,4 @@
-import { CirclePlus, Clock, LayoutGrid, QrCode, ShoppingBag } from "lucide-react";
+import { Clock, LayoutGrid, PencilRuler, QrCode, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -9,11 +9,11 @@ import { getBusiness } from "@/lib/business";
 import { formatRM, toSen } from "@/lib/money";
 import { getStaff } from "@/lib/staff";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { addTable, deleteTable } from "./actions";
-import { SubmitButton } from "@/components/submit-button";
+import { floorStyle, tileStyle } from "@/lib/floor";
+import { loadFloor } from "@/lib/floor-data";
 
-// "/merchant/tables" = restaurant mode: every table, free or with an open bill.
-// Look copied from the approved prototype: pos_html/tables.html + assets/pages/tables.js
+// "/merchant/tables" = restaurant mode: the FLOOR PLAN of each section (Indoor, Outdoor…),
+// every table where it really sits, free or with an open bill. Managers: "Edit layout".
 export default function TablesPage({ searchParams }: PageProps<"/merchant/tables">) {
     return (
         <Suspense fallback={<Loading />}>
@@ -21,8 +21,6 @@ export default function TablesPage({ searchParams }: PageProps<"/merchant/tables
         </Suspense>
     );
 }
-
-const INPUT = "h-11 rounded-xl border border-line bg-canvas px-3 font-semibold outline-none focus:border-primary-soft";
 
 type BillRow = {
     id: number;
@@ -42,15 +40,9 @@ async function Tables({ searchParams }: { searchParams: PageProps<"/merchant/tab
     const staff = await getStaff();
     const isManager = staff !== null && staff.role !== "staff";
 
-    // tables + open bills (with their lines, for items / rounds) + QR orders waiting, all at once
-    const [{ data: tables }, { data: bills }, { data: waiting }] = await Promise.all([
-        supabaseAdmin
-            .from("dining_tables")
-            .select("id, label")
-            .eq("business_id", business.id)
-            .eq("is_active", true)
-            .order("sort_order")
-            .order("label"),
+    // sections + tables (placed on the floor) + open bills (with their lines) + QR orders waiting, all at once
+    const [floor, { data: bills }, { data: waiting }] = await Promise.all([
+        loadFloor(business.id),
         supabaseAdmin
             .from("orders")
             .select("id, order_no, table_id, subtotal, created_at, order_items(quantity, round, voided)")
@@ -65,7 +57,9 @@ async function Tables({ searchParams }: { searchParams: PageProps<"/merchant/tab
     const qrFor = new Map<string, number>();
     for (const q of waiting ?? []) if (q.table_id) qrFor.set(q.table_id, (qrFor.get(q.table_id) ?? 0) + 1);
 
-    const list = tables ?? [];
+    const list = floor.flatMap((f) => f.tables);
+    // which section tab is open (?section=…), else the first
+    const current = floor.find((f) => f.id === params.section) ?? floor[0];
     const openTotal = [...billFor.values()].reduce((sum, b) => sum + toSen(b.subtotal), 0);
 
     return (
@@ -99,109 +93,106 @@ async function Tables({ searchParams }: { searchParams: PageProps<"/merchant/tab
                         QR order waiting
                     </span>
                 </div>
+                {isManager && (
+                    <>
+                        <Link href="/merchant/tables/qr" className="btn-soft flex h-12 items-center gap-2 px-4">
+                            <QrCode className="h-5 w-5" />
+                            <span className="hidden sm:inline">QR codes</span>
+                        </Link>
+                        <Link
+                            href={`/merchant/tables/floor${current ? `?section=${encodeURIComponent(current.id)}` : ""}`}
+                            className="btn-soft flex h-12 items-center gap-2 px-4"
+                        >
+                            <PencilRuler className="h-5 w-5" />
+                            <span className="hidden sm:inline">Edit layout</span>
+                        </Link>
+                    </>
+                )}
                 <Link href="/merchant" className="btn-primary flex h-12 items-center gap-2 px-5">
                     <ShoppingBag className="h-5 w-5" />
                     Takeaway order
                 </Link>
             </div>
 
-            <div className="flex flex-col gap-6 p-6">
-                {list.length === 0 && (
-                    <p className="card p-10 text-center text-ink-2">No tables yet{isManager ? " — add them below" : ""}</p>
-                )}
-
-                {/* THE FLOOR: as many 200px+ cards per row as fit */}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
-                    {list.map((t) => {
-                        const bill = billFor.get(t.id);
-                        const qr = qrFor.get(t.id) ?? 0;
-                        const qrChip = qr > 0 && (
-                            <span className="label-caps flex items-center gap-1 rounded-md bg-danger px-2 py-1 text-white">
-                                <QrCode className="h-3 w-3" />
-                                {qr} QR waiting
-                            </span>
-                        );
-                        const href = `/merchant?table=${encodeURIComponent(t.label)}`;
-
-                        // FREE TABLE: dashed outline
-                        if (!bill) {
+            <div className="flex flex-col gap-4 p-4 md:p-6">
+                {/* SECTION TABS (only when there's more than one) */}
+                {floor.length > 1 && (
+                    <div className="flex gap-1 overflow-x-auto rounded-xl bg-tint p-1">
+                        {floor.map((f) => {
+                            const busy = f.tables.filter((t) => billFor.has(t.id)).length;
                             return (
-                                <Link key={t.id} href={href} className="card press flex min-h-40 flex-col gap-2 border-2 border-dashed p-4 hover:border-primary-soft">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <p className="text-2xl font-bold tracking-tight">{t.label}</p>
-                                        {qrChip}
-                                    </div>
-                                    <p className="mt-auto flex items-center gap-1.5 text-sm font-semibold text-ink-3">
-                                        <CirclePlus className="h-4 w-4" />
-                                        Free · tap to seat
-                                    </p>
+                                <Link
+                                    key={f.id}
+                                    href={`/merchant/tables?section=${encodeURIComponent(f.id)}`}
+                                    className={`press flex h-11 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold ${
+                                        f.id === current?.id ? "bg-surface text-primary shadow-card" : "text-ink-2"
+                                    }`}
+                                >
+                                    {f.name}
+                                    <span className="money text-xs text-ink-3">
+                                        {busy}/{f.tables.length}
+                                    </span>
                                 </Link>
                             );
-                        }
+                        })}
+                    </div>
+                )}
 
-                        // OCCUPIED TABLE: orange outline + soft orange fill
-                        const lines = bill.order_items.filter((l) => !l.voided);
-                        const items = lines.reduce((n, l) => n + l.quantity, 0);
-                        const rounds = new Set(lines.map((l) => l.round)).size;
-                        const mins = minutesSince(bill.created_at);
-                        return (
-                            <Link key={t.id} href={href} className="card press flex min-h-40 flex-col gap-2 border-2 border-primary bg-tint p-4">
-                                <div className="flex items-start justify-between gap-2">
-                                    <p className="text-2xl font-bold tracking-tight text-primary">{t.label}</p>
-                                    <span
-                                        className={`money flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-xs font-bold ${mins >= 60 ? "text-danger" : "text-ink-2"}`}
+                {list.length === 0 && (
+                    <p className="card p-10 text-center text-ink-2">No tables yet{isManager ? " — tap Edit layout to add them" : ""}</p>
+                )}
+
+                {/* THE FLOOR: each table where it really sits (positions are % so it fits any screen) */}
+                {current && current.tables.length > 0 && (
+                    <div className="card overflow-x-auto p-3">
+                        <div
+                            className="relative min-w-[560px] rounded-xl bg-canvas"
+                            style={floorStyle(current.grid)}
+                        >
+                            {current.tables.map((t) => {
+                                const bill = billFor.get(t.id);
+                                const qr = qrFor.get(t.id) ?? 0;
+                                const href = `/merchant?table=${encodeURIComponent(t.label)}`;
+                                const items = bill ? bill.order_items.filter((l) => !l.voided).reduce((n, l) => n + l.quantity, 0) : 0;
+                                const mins = bill ? minutesSince(bill.created_at) : 0;
+                                const look = bill
+                                    ? "border-primary bg-tint text-primary"
+                                    : "border-dashed border-line bg-surface hover:border-primary-soft";
+                                return (
+                                    <Link
+                                        key={t.id}
+                                        href={href}
+                                        style={tileStyle(t, current.grid)}
+                                        className={`press absolute flex flex-col items-center justify-center gap-0.5 overflow-hidden border-2 p-1 text-center shadow-card ${look} ${
+                                            t.shape === "round" ? "rounded-full" : "rounded-xl"
+                                        }`}
                                     >
-                                        <Clock className="h-3 w-3" />
-                                        {mins} min
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {qrChip}
-                                    <span className="label-caps rounded-md bg-surface px-2 py-1 text-ink-2">#{bill.order_no}</span>
-                                    {rounds > 0 && (
-                                        <span className="label-caps rounded-md bg-surface px-2 py-1 text-ink-2">
-                                            {rounds} {rounds === 1 ? "round" : "rounds"}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="mt-auto flex items-end justify-between">
-                                    <span className="text-sm text-ink-2">
-                                        {items} {items === 1 ? "item" : "items"}
-                                    </span>
-                                    <span className="money text-xl font-bold">{formatRM(toSen(bill.subtotal))}</span>
-                                </div>
-                            </Link>
-                        );
-                    })}
-                </div>
-
-                {/* MANAGERS ONLY: add / remove tables */}
-                {isManager && (
-                    <div className="card flex flex-col gap-3 p-4">
-                        <div className="flex items-center justify-between">
-                            <p className="label-caps text-ink-2">Manage tables</p>
-                            <Link href="/merchant/tables/qr" className="btn-soft flex h-10 items-center gap-2 px-3 text-sm">
-                                <QrCode className="h-4 w-4" />
-                                Print QR codes
-                            </Link>
-                        </div>
-                        <form action={addTable} className="flex gap-2">
-                            <input name="label" required maxLength={20} placeholder="e.g. 5 or Patio 1" className={`${INPUT} flex-1`} />
-                            <SubmitButton className="btn-primary h-11 px-5">Add</SubmitButton>
-                        </form>
-                        <div className="flex flex-wrap gap-2">
-                            {list.map((t) => (
-                                <form key={t.id} action={deleteTable} className="flex items-center gap-1 rounded-xl bg-tint py-1 pl-3 pr-1">
-                                    <input type="hidden" name="id" value={t.id} />
-                                    <input type="hidden" name="label" value={t.label} />
-                                    <span className="font-semibold">{t.label}</span>
-                                    <SubmitButton replace aria-label={`Remove table ${t.label}`} className="h-8 w-8 rounded-lg font-bold text-danger hover:bg-surface">
-                                        ×
-                                    </SubmitButton>
-                                </form>
-                            ))}
+                                        {/* QR order waiting: red dot with the count */}
+                                        {qr > 0 && (
+                                            <span className="absolute top-1 right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">
+                                                {qr}
+                                            </span>
+                                        )}
+                                        <span className="truncate text-lg leading-tight font-bold">{t.label}</span>
+                                        {bill ? (
+                                            <>
+                                                <span className="money text-xs font-bold text-ink">{formatRM(toSen(bill.subtotal))}</span>
+                                                <span className={`money flex items-center gap-0.5 text-[11px] ${mins >= 60 ? "text-danger" : "text-ink-2"}`}>
+                                                    <Clock className="h-3 w-3" />
+                                                    {mins}m · {items}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <span className="text-[11px] font-semibold text-ink-3">Free</span>
+                                        )}
+                                    </Link>
+                                );
+                            })}
                         </div>
                     </div>
+                )}
+                {current && current.tables.length === 0 && list.length > 0 && (
+                    <p className="card p-10 text-center text-ink-2">No tables in {current.name} yet</p>
                 )}
             </div>
         </>

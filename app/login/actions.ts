@@ -87,7 +87,7 @@ export async function switchOutlet(formData: FormData) {
         .eq("business_id", id)
         .eq("user_id", userId)
         .maybeSingle();
-    const shop = row?.businesses as unknown as { is_active: boolean } | null;
+    const shop = row?.businesses as unknown as { is_active: boolean } | null;                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
 
     const from = (await headers()).get("referer") ?? "";
     const path = from ? new URL(from).pathname : "";

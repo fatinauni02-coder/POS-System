@@ -24,6 +24,7 @@ import { getStaff } from "@/lib/staff";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { Loading } from "@/components/loading";
 import { RefundButton } from "../receipt/[id]/refund-button";
+import { qrCode, takeawayCode } from "@/lib/takeaway";
 
 // "/merchant/history" = today's orders. The address remembers what you picked:
 //   ?date=2026-10-12  another day      ?f=completed / refunded  status filter
@@ -67,9 +68,9 @@ async function History({ searchParams }: { searchParams: PageProps<"/merchant/hi
   const { data: orders, error } = await supabaseAdmin
     .from("orders")
     .select(
-      "id, order_no, created_at, payment_method, order_type, table_label, customer_name, cashier, note, discount_by, refunded_by, " +
+      "id, order_no, takeaway_no, created_at, payment_method, order_type, table_label, customer_name, cashier, note, discount_by, refunded_by, " +
         "subtotal, discount, discount_pct, sst_amount, sst_rate, rounding, total, status, " +
-        "order_items(id, item_name, quantity, line_total, options, notes, voided), qr_orders(ticket_no)",
+        "order_items(id, item_name, quantity, line_total, options, notes, voided), qr_orders(ticket_no, order_type, takeaway_no)",
     )
     .eq("business_id", business.id)
     .in("status", ["completed", "refunded"]) // open table bills and fully voided bills aren't sales
@@ -96,7 +97,7 @@ async function History({ searchParams }: { searchParams: PageProps<"/merchant/hi
   const list = all.filter((o) => {
     if (filter !== "all" && o.status !== filter) return false;
     if (!needle) return true;
-    const hay = `#${o.order_no} ${o.table_label ?? ""} ${o.customer_name ?? ""} ${o.order_items.map((l) => l.item_name).join(" ")}`;
+    const hay = `#${o.order_no} ${takeawayCode(o.takeaway_no) ?? ""} ${o.table_label ?? ""} ${o.customer_name ?? ""} ${o.order_items.map((l) => l.item_name).join(" ")}`;
     return hay.toLowerCase().includes(needle);
   });
 
@@ -246,7 +247,7 @@ async function History({ searchParams }: { searchParams: PageProps<"/merchant/hi
                     {cell(time(o.created_at), "money px-3 py-4 text-ink-2")}
                     {cell(
                       <>
-                        <span className="block font-semibold">{o.order_type === "dine_in" ? "Dine-in" : "Takeaway"}</span>
+                        <span className="block font-semibold">{o.order_type === "dine_in" ? "Dine-in" : `Takeaway${o.takeaway_no ? ` · ${takeawayCode(o.takeaway_no)}` : ""}`}</span>
                         <span className="text-sm text-ink-3">
                           {o.table_label ? `Table ${o.table_label}` : (o.customer_name ?? "Counter")}
                           {o.qr_orders.length > 0 ? " · QR" : ""}
@@ -302,6 +303,7 @@ function StatusBadge({ status }: { status: string }) {
 type Order = {
   id: number;
   order_no: number;
+  takeaway_no: number | null; // T05 (migration 030)
   created_at: string;
   payment_method: string;
   order_type: string;
@@ -320,7 +322,7 @@ type Order = {
   total: number | string;
   status: string;
   order_items: Line[];
-  qr_orders: { ticket_no: number }[];
+  qr_orders: { ticket_no: number; order_type: string; takeaway_no: number | null }[];
 };
 
 function Detail({
@@ -357,14 +359,14 @@ function Detail({
           {o.cashier ? ` · ${o.cashier}` : ""}
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
-          <span className={chip}>{o.order_type === "dine_in" ? "Dine-in" : "Takeaway"}</span>
+          <span className={chip}>{o.order_type === "dine_in" ? "Dine-in" : `Takeaway${o.takeaway_no ? ` · ${takeawayCode(o.takeaway_no)}` : ""}`}</span>
           {o.table_label && <span className={chip}>Table {o.table_label}</span>}
           {o.customer_name && <span className={chip}>{o.customer_name}</span>}
           <span className={chip}>{METHOD_NAMES[o.payment_method] ?? o.payment_method}</span>
           {o.qr_orders.length > 0 && (
             <span className={`${chip} flex items-center gap-1 text-primary`}>
               <QrCode className="h-4 w-4" />
-              QR order {o.qr_orders.map((t) => `Q${t.ticket_no}`).join(", ")}
+              QR order {o.qr_orders.map((t) => qrCode(t)).join(", ")}
             </span>
           )}
         </div>

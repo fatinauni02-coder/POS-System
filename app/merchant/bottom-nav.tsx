@@ -16,12 +16,12 @@ export function BottomNav({ isManager, isRestaurant, newQr, lowStock, isHq = fal
           <Link
             key={href}
             href={inArea(href, pathname)}
-            className={`relative flex flex-1 flex-col items-center gap-1 py-2 text-xs ${
+            className={`relative flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[10px] sm:text-xs ${
               active ? "text-primary font-semibold" : "text-ink-2"
             }`}
           >
-            <Icon size={22} />
-            {label}
+            <Icon size={20} />
+            <span className="w-full truncate text-center">{label}</span>
             <NavBadge href={href} newQr={newQr} lowStock={lowStock} />
           </Link>
         );

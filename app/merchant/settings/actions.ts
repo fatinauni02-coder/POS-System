@@ -11,6 +11,7 @@ import { requireManager } from "@/lib/staff";
 import { HEX, THEME_PRESETS } from "@/lib/theme";
 import { outletLocked } from "@/lib/hq";
 import { getFeatures } from "@/lib/features";
+import { paperMm } from "@/lib/paper";
 
 // which section was open ("?tab=…"), so we go back to the same one
 const TABS = ["business", "appearance", "tax", "receipt", "service", "payments", "security"];
@@ -69,6 +70,7 @@ export async function saveSettings(formData: FormData) {
             sst_rate: sstRate,
             sst_reg_no: text("sst_reg_no", 40),
             receipt_footer: text("receipt_footer", 200),
+            receipt_paper_mm: paperMm(formData.get("receipt_paper_mm")), // empty / unknown → the default (80mm)
             service_mode: serviceMode,
             duitnow_name: text("duitnow_name", 60),
             duitnow_in_app: duitnowInApp,

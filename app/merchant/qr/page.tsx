@@ -14,6 +14,7 @@ import { billPayment } from "@/lib/duitnow";
 import { acceptQr, clearPayClaim, moveQr, setQrOrdering } from "./actions";
 import { RejectButton } from "./reject-button";
 import { SubmitButton } from "@/components/submit-button";
+import { qrCode } from "@/lib/takeaway";
 
 // "/merchant/qr" = the staff board for orders customers sent from their phones (QR codes).
 // Look copied from the approved prototype: pos_html/qr-orders.html + assets/pages/qr-orders.js
@@ -29,6 +30,7 @@ type QrLine = { name: string; qty: number; unit_sen: number; note: string; optio
 type QrRow = {
     id: string;
     ticket_no: number;
+    takeaway_no: number | null; // takeaway T05 (migration 030)
     order_type: "dine_in" | "takeaway";
     table_label: string | null;
     customer_name: string | null;
@@ -64,7 +66,7 @@ async function QrBoard({ searchParams }: { searchParams: PageProps<"/merchant/qr
         supabaseAdmin.from("businesses").select("qr_ordering").eq("id", business.id).single(),
         supabaseAdmin
             .from("qr_orders")
-            .select("id, ticket_no, order_type, table_label, customer_name, note, lines, subtotal, status, order_id, round, created_at, orders(status)")
+            .select("id, ticket_no, takeaway_no, order_type, table_label, customer_name, note, lines, subtotal, status, order_id, round, created_at, orders(status)")
             .eq("business_id", business.id)
             .in("status", ["new", "preparing", "ready"])
             .order("created_at"),
@@ -186,7 +188,7 @@ async function QrBoard({ searchParams }: { searchParams: PageProps<"/merchant/qr
 function Card({ order: o, claim }: { order: QrRow; claim?: Claim }) {
     const paid = o.orders?.status === "completed";
     const takeaway = o.order_type === "takeaway";
-    const code = `Q${o.ticket_no}`;
+    const code = qrCode(o); // takeaway "T05", dine-in "Q12"
     const items = o.lines.reduce((n, l) => n + l.qty, 0);
 
     // small chip top-right: where the money is
@@ -319,7 +321,7 @@ type Claim = { bill: number; tickets: string; who: string; amountSen: number | n
 async function loadClaims(businessId: string): Promise<Claim[]> {
     const { data, error } = await supabaseAdmin
         .from("orders")
-        .select("id, order_type, table_label, customer_name, pay_claimed_at, qr_orders(ticket_no)")
+        .select("id, order_type, table_label, customer_name, pay_claimed_at, qr_orders(ticket_no, order_type, takeaway_no)")
         .eq("business_id", businessId)
         .eq("status", "open")
         .not("pay_claimed_at", "is", null)
@@ -327,7 +329,7 @@ async function loadClaims(businessId: string): Promise<Claim[]> {
     if (error || !data) return [];
     return Promise.all(
         data.map(async (b) => {
-            const tickets = ((b.qr_orders ?? []) as { ticket_no: number }[]).map((q) => `Q${q.ticket_no}`).join(", ") || "Bill";
+            const tickets = ((b.qr_orders ?? []) as { ticket_no: number; order_type: string; takeaway_no: number | null }[]).map((q) => qrCode(q)).join(", ") || "Bill";
             const takeaway = b.order_type === "takeaway";
             const pay = await billPayment(businessId, b.id); // same amount the customer saw
             return {

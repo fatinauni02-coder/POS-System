@@ -34,7 +34,7 @@ export default function PosLayout({ children }: { children: React.ReactNode }) {
   return (
     // flex = SideNav and the right column side by side (a row)
     // h-dvh = exactly the screen height (dvh also works on tablets with browser bars)
-    <div className="flex h-dvh">
+    <div className="flex h-dvh overflow-hidden">
       {/* the shop's colours (Settings → Appearance) */}
       <Suspense fallback={null}>
         <ThemeStyle />

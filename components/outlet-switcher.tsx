@@ -6,13 +6,13 @@ import type { MyOutlet } from "@/lib/outlets";
 // <details> opens/closes by itself (no JavaScript needed); each outlet = a small form.
 export function OutletSwitcher({ currentId, currentName, outlets }: { currentId: string; currentName: string; outlets: MyOutlet[] }) {
     return (
-        <details className="group relative">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-xl px-2 py-1 text-xl font-bold tracking-tight hover:bg-tint">
-                {currentName}
-                <ChevronDown className="h-4 w-4 text-ink-2 transition group-open:rotate-180" />
+        <details className="group relative min-w-0">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-xl px-2 py-1 text-lg font-bold tracking-tight whitespace-nowrap hover:bg-tint md:text-xl">
+                <span className="truncate">{currentName}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-ink-2 transition group-open:rotate-180" />
             </summary>
 
-            <div className="absolute top-full left-0 z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-line bg-surface p-1 shadow-card">
+            <div className="absolute top-full left-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-line bg-surface p-1 shadow-card">
                 <p className="px-3 pt-2 pb-1 text-xs font-bold tracking-wider text-ink-2 uppercase">Switch outlet</p>
                 {outlets.map((o) =>
                     o.active ? (
