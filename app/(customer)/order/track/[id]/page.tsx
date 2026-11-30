@@ -96,7 +96,7 @@ async function Track({ params }: { params: PageProps<"/order/track/[id]">["param
             </div>
 
             {/* PAY BY DUITNOW */}
-            {payment && <PayCard id={id} ticketNo={q.ticket_no} payment={payment} />}
+            {payment && <PayCard id={id} code={qrCode(q)} payment={payment} />}
 
             {q.status === "rejected" ? (
                 <div className="card mt-3 flex items-start gap-3 p-4 text-danger">

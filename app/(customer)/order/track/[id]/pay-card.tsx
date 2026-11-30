@@ -12,7 +12,7 @@ type Payment = { qrUrl: string; name: string | null; amountDueSen: number; claim
 // "Pay by DuitNow" on the website track page (same as the app's PayCard).
 // A phone can't scan its own screen → save the QR, then the banking app's "Scan → from gallery".
 // "I've paid" only tells the staff (POST /api/v1/orders/<id>/paid) — they confirm after checking their bank.
-export function PayCard({ id, ticketNo, payment: p }: { id: string; ticketNo: number; payment: Payment }) {
+export function PayCard({ id, code, payment: p }: { id: string; code: string; payment: Payment }) {
     const router = useRouter();
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
@@ -61,13 +61,13 @@ export function PayCard({ id, ticketNo, payment: p }: { id: string; ticketNo: nu
                         <li>Save the QR (or long-press it → Save image, or take a screenshot)</li>
                         <li>Banking app → Scan → choose from gallery</li>
                         <li>
-                            Pay <b className="money text-ink">{amount}</b> · reference <b className="text-ink">Q{ticketNo}</b>
+                            Pay <b className="money text-ink">{amount}</b> · reference <b className="text-ink">{code}</b>
                         </li>
                         <li>Come back here and tap &quot;I&apos;ve paid&quot;</li>
                     </ol>
                     <div className="mt-3 flex gap-2">
                         {/* download= works when the browser allows it; otherwise it opens the picture to long-press */}
-                        <a href={p.qrUrl} download={`duitnow-Q${ticketNo}.png`} target="_blank" rel="noopener" className="btn-soft flex h-12 flex-1 items-center justify-center gap-1.5">
+                        <a href={p.qrUrl} download={`duitnow-${code}.png`} target="_blank" rel="noopener" className="btn-soft flex h-12 flex-1 items-center justify-center gap-1.5">
                             <Download className="h-4 w-4" />
                             Save QR
                         </a>
